@@ -23,9 +23,8 @@ said it and when it was said. New quotes record this going forward; old quotes
 - No backfill of old quotes from Discord history or search (investigated:
   search works, but judged not worth the effort). Message Content intent can be
   turned back off.
-- No change to how quotes are displayed (`/quote`, `/multi-quote`, webhook).
-  Many old quotes already end in `-- Name, Year`, so showing author separately
-  would duplicate it. Revisit later.
+- "Added by" and "created at" are stored but never displayed.
+- No date picker (Discord modals have none); the date is a validated text box.
 - No parsing of `-- Name, Year` into `author`.
 - "Added by" is not editable (needs a disgo upgrade for a user picker in a
   modal; v0.18.12 lacks the Label component). It is set only for new quotes.
@@ -65,8 +64,24 @@ ALTER TABLE quotes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
 ALTER TABLE quotes ADD COLUMN IF NOT EXISTS author     TEXT;
 ALTER TABLE quotes ADD COLUMN IF NOT EXISTS said_on    TEXT;
 ```
-All nullable, no defaults. `said_on` is free text so a year ("2020") or a full
-date both work.
+All nullable, no defaults. `said_on` is text holding a validated, normalized
+date of one of three precisions: `2020`, `2020-03` or `2020-03-14`.
+
+### 2b. When-it-was-said input and attribution line
+- The "When was it said" input accepts `YYYY`, `YYYY-MM` or `YYYY-MM-DD`
+  (surrounding spaces ignored; must be a real calendar date; empty allowed).
+  Anything else rejects the whole submit with an ephemeral "Use a year like
+  2020, a month like 2020-03, or a date like 2020-03-14." and saves nothing.
+- Quotes are shown with an attribution line under the text, only when author
+  or said-on is set:
+  - both: `-- Ethan, 2020` / `-- Ethan, March 2020` / `-- Ethan, March 14, 2020`
+  - author only: `-- Ethan`
+  - said-on only: `-- 2020` (etc.)
+  - neither: nothing added (all old quotes look as they do today)
+- Shown in `/quote`, `/multi-quote`, the `/add-quote` reply and the new-quote
+  webhook post. Old quotes that already end in `-- Name, Year` will show it
+  twice if the fields are also filled; the fix is to remove it from the text in
+  the same edit.
 
 ### 3. Model and accessor — `accessors/postgres/models.go`, `add_quote.go`, new `edit_quote.go`
 - `Quote` gains `AddedBy`, `CreatedAt`, `Author`, `SaidOn` (nullable types).
@@ -74,12 +89,13 @@ date both work.
 - New `GetQuote(guildID, id)`, `UpdateQuote(guildID, id, text, author, saidOn)`
   and `DeleteQuote(guildID, id)` on `PostgresAccessor`; all scoped to the
   guild. Unknown ID → `ErrQuoteNotFound`.
-- Random-quote queries keep selecting only what they display.
+- Random-quote queries also select `author` and `said_on` for the attribution line.
 
 ### 4. `/add-quote` — `commands/add_quote.go`
 - Modal gains two optional short text inputs: "Who said it", "When was it said".
-- Submit handler passes them plus the submitting user's ID to `AddQuote`.
-- Reply/webhook output unchanged.
+- Submit handler validates the date (2b), then passes the fields plus the
+  submitting user's ID to `AddQuote`.
+- Reply and webhook post include the attribution line (2b).
 
 ### 5. `/edit-quote` — new `commands/edit_quote.go`
 - Slash command `edit-quote` with required string option `id`,

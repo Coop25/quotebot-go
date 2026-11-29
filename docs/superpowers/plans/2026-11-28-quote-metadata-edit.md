@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Record who added a quote, when, who said it and when it was said; add admin-only `/edit-quote` and `/delete-quote`.
+**Goal:** Record who added a quote, when, who said it and when it was said; show "-- who, when" under quotes; add admin-only `/edit-quote` and `/delete-quote`.
 
 **Architecture:** Migrations become tracked (run once each). A new migration adds four nullable columns. The Postgres accessor gains get/update/delete by guild + ID. Commands follow the existing pattern (`commands/*.go` handlers wired in `main.go`); modal and button custom IDs carry the quote ID as `<prefix>:<uuid>` and are routed by prefix.
 
@@ -27,7 +27,8 @@
 2. A quote ID with surrounding spaces, wrong format, or the nil UUID passed to `/edit-quote` or `/delete-quote`. Expected: an ephemeral "That isn't a valid quote ID." and no DB call. Test in Task 4 (`parseQuoteID`).
 3. A valid quote ID from another guild. Expected: "not found", never edited or deleted. Test in Task 2.
 4. Clearing author/said-on in the edit modal. Expected: stored `NULL`, and the next edit modal shows them empty. Test in Task 2.
-5. Pressing Delete twice, or after someone else deleted it. Expected: "That quote no longer exists.", no error. Test in Task 2 (`DeleteQuote` returns `ErrQuoteNotFound`) and handled in Task 5.
+5. An invalid "When was it said" (e.g. `March 2020`, `2021-02-29`) on add or edit. Expected: ephemeral format help, nothing saved, and on add no webhook post. Tests in Task 2b (`parseSaidOn`); handled in Tasks 3 and 4.
+6. Pressing Delete twice, or after someone else deleted it. Expected: "That quote no longer exists.", no error. Test in Task 2 (`DeleteQuote` returns `ErrQuoteNotFound`) and handled in Task 5.
 
 ---
 
@@ -86,10 +87,40 @@
   - `TestQuoteGuildScoping`: quote in guild A; `GetQuote`, `UpdateQuote`, `DeleteQuote` with guild B → `ErrQuoteNotFound` (`errors.Is`), and the quote is unchanged in A.
   - `TestDeleteQuote`: delete → `nil`; `GetQuote` → `ErrQuoteNotFound`; delete again → `ErrQuoteNotFound`.
   - `TestGetQuoteUnknownID`: `GetQuote(g, uuid.New())` → `ErrQuoteNotFound`.
+  - `TestRandomQuotesIncludeAttribution`: one quote with Author "Ethan", SaidOn "2020" in a fresh guild → `GetRandomQuote` and `GetRandomQuotes(g, 5)` return Author and SaidOn.
 - [ ] **Step 2: Run** `go test ./accessors/postgres/ -v` with `TEST_DATABASE_URL`. Expected: compile FAIL (undefined `QuoteMeta`, `GetQuote`…).
-- [ ] **Step 3: Implement.** Write NULLs with `NULLIF($n, '')`; scan nullable columns via `sql.NullString` / `sql.NullTime`. Update/Delete use `RowsAffected() == 0` → `ErrQuoteNotFound`. Update existing `AddQuote(text, guildID)` calls in `postgres_test.go` and `transfer_test.go` to pass `QuoteMeta{}`. Leave random-quote queries unchanged. Change the one caller in `commands/add_quote.go` to `pg.AddQuote(quote, guildID, postgres.QuoteMeta{AddedBy: event.User().ID.String()})` (Task 3 adds the other fields).
+- [ ] **Step 3: Implement.** Write NULLs with `NULLIF($n, '')`; scan nullable columns via `sql.NullString` / `sql.NullTime`. Update/Delete use `RowsAffected() == 0` → `ErrQuoteNotFound`. Update existing `AddQuote(text, guildID)` calls in `postgres_test.go` and `transfer_test.go` to pass `QuoteMeta{}`. Random-quote queries also select `author` and `said_on`. Change the one caller in `commands/add_quote.go` to `pg.AddQuote(quote, guildID, postgres.QuoteMeta{AddedBy: event.User().ID.String()})` (Task 3 adds the other fields).
 - [ ] **Step 4: Run** `go build ./... && go vet ./... && go test ./accessors/postgres/ -v` with `TEST_DATABASE_URL`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: store quote metadata; add get, update and delete`.
+
+### Task 2b: Date validation + attribution line in `/quote` and `/multi-quote`
+
+**Files:**
+- Create: `commands/attribution.go`, `commands/attribution_test.go`
+- Modify: `commands/quote.go`, `commands/multi_quote.go`, `commands/multi_quote_test.go`
+
+**Interfaces:**
+- Consumes: `Quote.Author`, `Quote.SaidOn` (Task 2).
+- Produces (used by Tasks 3 and 4):
+  ```go
+  const saidOnFormatHelp = "Use a year like 2020, a month like 2020-03, or a date like 2020-03-14."
+  // parseSaidOn trims s; "" → ("", true); valid YYYY / YYYY-MM / YYYY-MM-DD (real calendar date) → (normalized, true); else ("", false).
+  func parseSaidOn(s string) (string, bool)
+  // attribution returns "-- Ethan, March 14, 2020" etc.; "" when both are empty.
+  func attribution(author, saidOn string) string
+  // quoteText returns q.Quote, plus "\n" + attribution when it is non-empty.
+  func quoteText(q postgres.Quote) string
+  ```
+
+- [ ] **Step 1: Write failing tests** in `attribution_test.go` (table-driven):
+  - `parseSaidOn`: `"2020"`→`"2020"`; `" 2020-03 "`→`"2020-03"`; `"2020-03-14"`→`"2020-03-14"`; `""`→`("",true)`; `"2020-3"`, `"2020-13"`, `"2021-02-29"`, `"March 2020"`, `"20"`, `"2020-03-14T00:00"` → not ok. `"2020-3-4"` → not ok (zero-padded only).
+  - `attribution`: `("Ethan","2020")`→`"-- Ethan, 2020"`; `("Ethan","2020-03")`→`"-- Ethan, March 2020"`; `("Ethan","2020-03-14")`→`"-- Ethan, March 14, 2020"`; `("Ethan","")`→`"-- Ethan"`; `("","2020")`→`"-- 2020"`; `("","")`→`""`.
+  - `quoteText`: no metadata → exactly `q.Quote`; with author → `q.Quote + "\n-- Ethan"`.
+  - `multi_quote_test.go`: a quote with Author renders its attribution line directly under its text.
+- [ ] **Step 2: Run** `go test ./commands/ -run 'SaidOn|Attribution|QuoteText|MultiQuote' -v`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Parse with `time.Parse` using layouts `2006`, `2006-01`, `2006-01-02` chosen by length (4, 7, 10), then require `t.Format(layout) == s` to reject non-padded input. Format with `2006`, `January 2006`, `January 2, 2006`. Use `quoteText(q)` in place of `q.Quote` in `SendRandomQuote` and in `renderMultiQuote`.
+- [ ] **Step 4: Run** `go test -race ./... && go vet ./...`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat: show who said a quote and when`.
 
 ### Task 3: `/add-quote` optional fields
 
@@ -106,7 +137,7 @@
       authorInputID = "author"
       saidOnInputID = "said-on"
       maxAuthorLength = 100
-      maxSaidOnLength = 50
+      maxSaidOnLength = 10
       maxTextInputLength = 4000 // Discord's limit
   )
   // quoteModal builds a modal with the quote, author and said-on inputs, pre-filled from the given values.
@@ -114,10 +145,10 @@
   ```
 
 - [ ] **Step 1: Write failing tests** in `quote_modal_test.go`:
-  - `TestQuoteModalInputs`: `quoteModal("x", "T", postgres.Quote{Quote: "hi", Author: "Ethan", SaidOn: "2020"})` → 3 action rows; inputs in order `quote` (paragraph, required, value "hi", max 1900), `author` (short, not required, value "Ethan", max 100, label "Who said it"), `said-on` (short, not required, value "2020", max 50, label "When was it said"; placeholder `e.g. 2020 or 2020-03-14`).
+  - `TestQuoteModalInputs`: `quoteModal("x", "T", postgres.Quote{Quote: "hi", Author: "Ethan", SaidOn: "2020"})` → 3 action rows; inputs in order `quote` (paragraph, required, value "hi", max 1900), `author` (short, not required, value "Ethan", max 100, label "Who said it"), `said-on` (short, not required, value "2020", max 10, label "When was it said"; placeholder `2020, 2020-03 or 2020-03-14`).
   - `TestQuoteModalLongQuote`: quote of 2500 runes → `quote` input max length 2500 and value intact.
 - [ ] **Step 2: Run** `go test ./commands/ -run QuoteModal -v`. Expected: FAIL (undefined `quoteModal`).
-- [ ] **Step 3: Implement** `quoteModal`. Quote input max length is `max(MaxQuoteLength, runeCount(q.Quote))` capped at `maxTextInputLength`; `WithValue` only when non-empty. Change `SendAddQuote` to `quoteModal(AddQuoteModalName, "Add a Quote", postgres.Quote{})`. In `HandleAddQuoteModalSubmit`, read author/said-on (trimmed) and pass `QuoteMeta{AddedBy: event.User().ID.String(), Author: …, SaidOn: …}`. Reply/webhook output unchanged.
+- [ ] **Step 3: Implement** `quoteModal`. Quote input max length is `max(MaxQuoteLength, runeCount(q.Quote))` capped at `maxTextInputLength`; `WithValue` only when non-empty. Change `SendAddQuote` to `quoteModal(AddQuoteModalName, "Add a Quote", postgres.Quote{})`. In `HandleAddQuoteModalSubmit`, read author (trimmed) and said-on; `parseSaidOn` fails → `replyError(event, saidOnFormatHelp)` and save nothing; else pass `QuoteMeta{AddedBy: event.User().ID.String(), Author: …, SaidOn: normalized}`. Reply and webhook post use `quoteText(message)` in place of `message.Quote`.
 - [ ] **Step 4: Run** `go test ./... && go vet ./...`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: optional who/when fields on /add-quote`.
 
@@ -150,7 +181,7 @@
 - [ ] **Step 2: Run** `go test ./... -run 'CustomID|ParseQuoteID|EditQuote|EditDelete' -v`. Expected: FAIL (undefined).
 - [ ] **Step 3: Implement.**
   - `SendEditQuote`: invalid ID → `replyError(event, "That isn't a valid quote ID.")`; `ErrQuoteNotFound` → `"No quote with that ID exists in this server."`; other error → generic error. Quote over 4000 runes → `"That quote is too long to edit here."`. Otherwise respond with `quoteModal(joinCustomID(EditQuoteModalName, id.String()), "Edit Quote", q)` via `CreateInteractionResponse` like `SendAddQuote`. Return errors as other handlers do (so the cooldown logic stays consistent; it's exempt anyway).
-  - `HandleEditQuoteModalSubmit`: parse ID from custom ID; empty quote → "Your quote was empty, so nothing was changed."; call `UpdateQuote` with trimmed author/said-on; not found → "That quote no longer exists."; success → ephemeral `"> __**Quote ID:**__ <id>\n\n<text>"` with `noMentions`.
+  - `HandleEditQuoteModalSubmit`: parse ID from custom ID; empty quote → "Your quote was empty, so nothing was changed."; `parseSaidOn` fails → `replyError(event, saidOnFormatHelp)`, nothing saved; call `UpdateQuote` with trimmed author and normalized said-on; not found → "That quote no longer exists."; success → ephemeral `"> __**Quote ID:**__ <id>\n\n" + quoteText(updated)` with `noMentions`.
   - `main.go`: register in `buildCommands`; add to `nonCooldownCommands` and `anyChannelCommands`; `modalListener` looks up `modalHandlers[prefix]` using `commands.SplitCustomID`; add `commands.EditQuoteModalName: commands.HandleEditQuoteModalSubmit`.
 - [ ] **Step 4: Run** `go test -race ./... && go vet ./...`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: add admin-only /edit-quote`.
