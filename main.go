@@ -36,11 +36,12 @@ type commandHandler func(*events.ApplicationCommandInteractionCreate, postgres.P
 // (like /export and /import when the switch is off) disappear from Discord.
 func buildCommands(cfg config.Config) (map[string]commandHandler, []discord.ApplicationCommandCreate) {
 	handlers := map[string]commandHandler{
-		commands.QuoteCommandCreate.Name:      commands.SendRandomQuote,
-		commands.AddQuoteCommandCreate.Name:   commands.SendAddQuote,
-		commands.MultiQuoteCommandCreate.Name: commands.SendRandomMultiQuote,
-		commands.RollCommandCreate.Name:       commands.RollCommand,
-		commands.EditQuoteCommandCreate.Name:  commands.SendEditQuote,
+		commands.QuoteCommandCreate.Name:       commands.SendRandomQuote,
+		commands.AddQuoteCommandCreate.Name:    commands.SendAddQuote,
+		commands.MultiQuoteCommandCreate.Name:  commands.SendRandomMultiQuote,
+		commands.RollCommandCreate.Name:        commands.RollCommand,
+		commands.EditQuoteCommandCreate.Name:   commands.SendEditQuote,
+		commands.DeleteQuoteCommandCreate.Name: commands.SendDeleteQuote,
 		// Add more commands here
 	}
 	creates := []discord.ApplicationCommandCreate{
@@ -49,6 +50,7 @@ func buildCommands(cfg config.Config) (map[string]commandHandler, []discord.Appl
 		commands.MultiQuoteCommandCreate,
 		commands.RollCommandCreate,
 		commands.EditQuoteCommandCreate,
+		commands.DeleteQuoteCommandCreate,
 		// Add more commands here
 	}
 
@@ -67,6 +69,12 @@ var (
 		// Add more modals here (keyed by custom ID prefix)
 	}
 
+	// Button handlers, keyed by custom ID prefix.
+	componentHandlers = map[string]func(*events.ComponentInteractionCreate, postgres.PostgresAccessor){
+		commands.DeleteQuoteConfirmID: commands.HandleDeleteQuoteButton,
+		commands.DeleteQuoteCancelID:  commands.HandleDeleteQuoteButton,
+	}
+
 	// Cooldown map to track the last execution time of commands for each user
 	commandCooldowns   = make(map[string]time.Time)
 	commandCooldownsMu sync.Mutex
@@ -77,6 +85,7 @@ var (
 		commands.ExportCommandCreate.Name,
 		commands.ImportCommandCreate.Name,
 		commands.EditQuoteCommandCreate.Name,
+		commands.DeleteQuoteCommandCreate.Name,
 	}
 
 	// Commands that work in any channel regardless of ALLOWED_CHANNELS.
@@ -84,6 +93,7 @@ var (
 		commands.ExportCommandCreate.Name,
 		commands.ImportCommandCreate.Name,
 		commands.EditQuoteCommandCreate.Name,
+		commands.DeleteQuoteCommandCreate.Name,
 	}
 )
 
@@ -133,6 +143,9 @@ func run() error {
 			}
 			if e, ok := event.(*events.ApplicationCommandInteractionCreate); ok {
 				commandListener(e, postgresAccessor, config, commandHandlers)
+			}
+			if e, ok := event.(*events.ComponentInteractionCreate); ok {
+				componentListener(e, postgresAccessor, config)
 			}
 			if e, ok := event.(*events.ModalSubmitInteractionCreate); ok {
 				modalListener(e, postgresAccessor, config, newQuoteWebhook)
@@ -243,6 +256,19 @@ func modalListener(event *events.ModalSubmitInteractionCreate, db postgres.Postg
 		handler(event, db, newQuoteWebhook)
 	} else {
 		slog.Warn("unknown modal", slog.String("modal", event.Data.CustomID))
+	}
+}
+
+func componentListener(event *events.ComponentInteractionCreate, db postgres.PostgresAccessor, config config.Config) {
+	if config.GuildID != event.GuildID().String() {
+		return
+	}
+
+	prefix, _ := commands.SplitCustomID(event.Data.CustomID())
+	if handler, ok := componentHandlers[prefix]; ok {
+		handler(event, db)
+	} else {
+		slog.Warn("unknown component", slog.String("component", event.Data.CustomID()))
 	}
 }
 

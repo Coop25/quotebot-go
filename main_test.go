@@ -41,7 +41,7 @@ func TestBuildCommandsTransferSwitch(t *testing.T) {
 func TestBuildCommandsEditDelete(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		handlers, creates := buildCommands(config.Config{EnableTransferCommands: enabled})
-		for _, name := range []string{"edit-quote"} {
+		for _, name := range []string{"edit-quote", "delete-quote"} {
 			_, inMap := handlers[name]
 			inList := false
 			for _, c := range creates {
