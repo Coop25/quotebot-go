@@ -40,6 +40,7 @@ func buildCommands(cfg config.Config) (map[string]commandHandler, []discord.Appl
 		commands.AddQuoteCommandCreate.Name:   commands.SendAddQuote,
 		commands.MultiQuoteCommandCreate.Name: commands.SendRandomMultiQuote,
 		commands.RollCommandCreate.Name:       commands.RollCommand,
+		commands.EditQuoteCommandCreate.Name:  commands.SendEditQuote,
 		// Add more commands here
 	}
 	creates := []discord.ApplicationCommandCreate{
@@ -47,6 +48,7 @@ func buildCommands(cfg config.Config) (map[string]commandHandler, []discord.Appl
 		commands.QuoteCommandCreate,
 		commands.MultiQuoteCommandCreate,
 		commands.RollCommandCreate,
+		commands.EditQuoteCommandCreate,
 		// Add more commands here
 	}
 
@@ -60,8 +62,9 @@ func buildCommands(cfg config.Config) (map[string]commandHandler, []discord.Appl
 
 var (
 	modalHandlers = map[string]func(*events.ModalSubmitInteractionCreate, postgres.PostgresAccessor, webhook.Client){
-		commands.AddQuoteModalName: commands.HandleAddQuoteModalSubmit,
-		// Add more modals here
+		commands.AddQuoteModalName:  commands.HandleAddQuoteModalSubmit,
+		commands.EditQuoteModalName: commands.HandleEditQuoteModalSubmit,
+		// Add more modals here (keyed by custom ID prefix)
 	}
 
 	// Cooldown map to track the last execution time of commands for each user
@@ -73,12 +76,14 @@ var (
 		commands.RollCommandCreate.Name,
 		commands.ExportCommandCreate.Name,
 		commands.ImportCommandCreate.Name,
+		commands.EditQuoteCommandCreate.Name,
 	}
 
 	// Commands that work in any channel regardless of ALLOWED_CHANNELS.
 	anyChannelCommands = []string{
 		commands.ExportCommandCreate.Name,
 		commands.ImportCommandCreate.Name,
+		commands.EditQuoteCommandCreate.Name,
 	}
 )
 
@@ -232,7 +237,9 @@ func modalListener(event *events.ModalSubmitInteractionCreate, db postgres.Postg
 		return
 	}
 
-	if handler, ok := modalHandlers[event.Data.CustomID]; ok {
+	// Custom IDs may carry an argument ("edit-quote-modal:<id>"); route by prefix.
+	prefix, _ := commands.SplitCustomID(event.Data.CustomID)
+	if handler, ok := modalHandlers[prefix]; ok {
 		handler(event, db, newQuoteWebhook)
 	} else {
 		slog.Warn("unknown modal", slog.String("modal", event.Data.CustomID))
