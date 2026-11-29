@@ -56,3 +56,17 @@ func TestQuoteModalLongQuote(t *testing.T) {
 		t.Errorf("long quote input: max %d, value length %d", inputs[0].MaxLength, len(inputs[0].Value))
 	}
 }
+
+func TestQuoteModalLongMetadata(t *testing.T) {
+	// Imported quotes can hold values longer than the inputs normally allow;
+	// Discord rejects a modal whose pre-filled value exceeds max length.
+	author := strings.Repeat("b", 150)
+	saidOn := "sometime in 2020"
+	inputs := modalInputs(t, quoteModal("x", "T", postgres.Quote{Quote: "q", Author: author, SaidOn: saidOn}))
+	if inputs[1].MaxLength != 150 || inputs[1].Value != author {
+		t.Errorf("author input: max %d, value %q", inputs[1].MaxLength, inputs[1].Value)
+	}
+	if inputs[2].MaxLength != len(saidOn) || inputs[2].Value != saidOn {
+		t.Errorf("said-on input: max %d, value %q", inputs[2].MaxLength, inputs[2].Value)
+	}
+}

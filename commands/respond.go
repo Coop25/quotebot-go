@@ -14,7 +14,8 @@ const (
 	// maxMessageLength is Discord's limit on message content length.
 	maxMessageLength = 2000
 	// MaxQuoteLength leaves room for the quote ID header that is added when a
-	// quote is shown, so a single quote always fits in one message.
+	// quote is shown. If a "-- who, when" line doesn't fit as well, the quote
+	// text is shortened for display (see quoteMessage).
 	MaxQuoteLength = 1900
 )
 

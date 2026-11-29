@@ -76,3 +76,21 @@ func TestNewQuoteMessageFitsDiscordLimit(t *testing.T) {
 		t.Errorf("missing quote ID header: %q", got[:80])
 	}
 }
+
+func TestNewQuoteMessageKeepsAttribution(t *testing.T) {
+	author := strings.Repeat("b", maxAuthorLength)
+	q := postgres.Quote{ID: uuid.New(), Quote: strings.Repeat("a", MaxQuoteLength), Author: author, SaidOn: "2020-09-30"}
+	want := "\n-- " + author + ", September 30, 2020"
+	for name, got := range map[string]string{
+		"newQuoteMessage":      newQuoteMessage(q),
+		"quoteMessage":         quoteMessage("", q),
+		"deleteConfirmMessage": deleteConfirmMessage(q).Content,
+	} {
+		if n := utf8.RuneCountInString(got); n > maxMessageLength {
+			t.Errorf("%s: length %d exceeds %d", name, n, maxMessageLength)
+		}
+		if !strings.HasSuffix(got, want) {
+			t.Errorf("%s: attribution cut off; ends with %q", name, got[len(got)-60:])
+		}
+	}
+}

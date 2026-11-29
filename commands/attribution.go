@@ -3,6 +3,7 @@ package commands
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Coop25/quotebot-go/accessors/postgres"
 )
@@ -77,8 +78,23 @@ func quoteText(q postgres.Quote) string {
 }
 
 // newQuoteMessage is the message posted when a quote is added or edited: the
-// quote ID header, the quote and its attribution line, cut to fit Discord's
-// message limit.
+// quote ID header, the quote and its attribution line.
 func newQuoteMessage(q postgres.Quote) string {
-	return truncate("> __**Quote ID:**__ "+q.ID.String()+"\n\n"+quoteText(q), maxMessageLength)
+	return quoteMessage("> __**Quote ID:**__ "+q.ID.String()+"\n\n", q)
+}
+
+// quoteMessage is header followed by the quote and its attribution line, fit
+// to Discord's message limit. When it is too long the quote text is shortened,
+// so the attribution line always shows in full.
+func quoteMessage(header string, q postgres.Quote) string {
+	line := attribution(q.Author, q.SaidOn)
+	if line == "" {
+		return truncate(header+q.Quote, maxMessageLength)
+	}
+	line = "\n" + line
+	room := maxMessageLength - utf8.RuneCountInString(header) - utf8.RuneCountInString(line)
+	if room < 1 {
+		return truncate(header+q.Quote+line, maxMessageLength)
+	}
+	return header + truncate(q.Quote, room) + line
 }

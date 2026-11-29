@@ -37,7 +37,7 @@ const deleteConfirmPrefix = "Delete this quote? This can't be undone.\n\n"
 func deleteConfirmMessage(q postgres.Quote) discord.MessageCreate {
 	id := q.ID.String()
 	return discord.NewMessageCreateBuilder().
-		SetContent(truncate(deleteConfirmPrefix+quoteText(q), maxMessageLength)).
+		SetContent(quoteMessage(deleteConfirmPrefix, q)).
 		SetEphemeral(true).
 		SetAllowedMentions(noMentions).
 		AddActionRow(

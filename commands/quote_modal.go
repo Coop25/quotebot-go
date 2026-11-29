@@ -21,31 +21,35 @@ const (
 // quoteModal builds the add/edit modal with the quote, author and said-on
 // inputs, pre-filled from q.
 func quoteModal(customID, title string, q postgres.Quote) discord.ModalCreate {
-	// Quotes saved before MaxQuoteLength existed can be longer; Discord rejects
-	// a modal whose pre-filled value exceeds the input's max length.
-	quoteMax := min(max(MaxQuoteLength, utf8.RuneCountInString(q.Quote)), maxTextInputLength)
-
 	return discord.NewModalCreateBuilder().
 		SetCustomID(customID).
 		SetTitle(title).
 		AddActionRow(withValue(
 			discord.NewTextInput(quoteInputID, discord.TextInputStyleParagraph, "Quote").
 				WithRequired(true).
-				WithMaxLength(quoteMax).
+				WithMaxLength(inputMaxLength(MaxQuoteLength, q.Quote)).
 				WithPlaceholder("Type your quote here..."),
 			q.Quote)).
 		AddActionRow(withValue(
 			discord.NewTextInput(authorInputID, discord.TextInputStyleShort, "Who said it").
 				WithRequired(false).
-				WithMaxLength(maxAuthorLength),
+				WithMaxLength(inputMaxLength(maxAuthorLength, q.Author)),
 			q.Author)).
 		AddActionRow(withValue(
 			discord.NewTextInput(saidOnInputID, discord.TextInputStyleShort, "When was it said").
 				WithRequired(false).
-				WithMaxLength(maxSaidOnLength).
+				WithMaxLength(inputMaxLength(maxSaidOnLength, q.SaidOn)).
 				WithPlaceholder("2020, 2020-03 or 2020-03-14"),
 			q.SaidOn)).
 		Build()
+}
+
+// inputMaxLength is limit, raised to fit value when it is already longer.
+// Older or imported quotes can hold longer values, and Discord rejects a
+// modal whose pre-filled value exceeds the input's max length. Capped at
+// Discord's limit for a text input.
+func inputMaxLength(limit int, value string) int {
+	return min(max(limit, utf8.RuneCountInString(value)), maxTextInputLength)
 }
 
 func withValue(input discord.TextInputComponent, value string) discord.TextInputComponent {
