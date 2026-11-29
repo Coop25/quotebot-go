@@ -36,12 +36,13 @@ func SendRandomQuote(event *events.ApplicationCommandInteractionCreate, pg postg
 	ephemeral := data.Bool("ephemeral")
 	showID := data.Bool("show-id")
 
+	content := quoteText(message)
 	if showID {
-		message.Quote = "> **Quote Id:** " + message.ID.String() + "\n\n" + message.Quote
+		content = "> **Quote Id:** " + message.ID.String() + "\n\n" + content
 	}
 
 	err = event.CreateMessage(discord.NewMessageCreateBuilder().
-		SetContent(truncate(message.Quote, maxMessageLength)).
+		SetContent(truncate(content, maxMessageLength)).
 		SetEphemeral(ephemeral).
 		SetAllowedMentions(noMentions).
 		Build(),

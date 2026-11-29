@@ -96,7 +96,7 @@ func renderMultiQuote(quotes []postgres.Quote, showID bool) string {
 		b.WriteString("\n")
 	}
 	for _, q := range quotes {
-		b.WriteString(q.Quote + "\n")
+		b.WriteString(quoteText(q) + "\n")
 	}
 	return b.String()
 }

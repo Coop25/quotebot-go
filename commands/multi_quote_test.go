@@ -34,6 +34,17 @@ func TestFormatMultiQuote(t *testing.T) {
 	}
 }
 
+func TestFormatMultiQuoteShowsAttribution(t *testing.T) {
+	quotes := makeQuotes("first", "second")
+	quotes[0].Author = "Ethan"
+	quotes[0].SaidOn = "2020"
+
+	got := formatMultiQuote(quotes, false, 2000)
+	if want := "first\n-- Ethan, 2020\nsecond\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestFormatMultiQuoteStopsAtLimit(t *testing.T) {
 	quotes := makeQuotes(strings.Repeat("a", 900), strings.Repeat("b", 900), strings.Repeat("c", 900))
 
