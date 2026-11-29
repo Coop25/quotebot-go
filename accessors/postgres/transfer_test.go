@@ -3,6 +3,7 @@ package postgres
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -74,4 +75,36 @@ func TestImportQuotesIsAllOrNothing(t *testing.T) {
 	if _, err := a.GetRandomQuotes(guildID, 10); !errors.Is(err, ErrNoQuotes) {
 		t.Errorf("the good quote should have been rolled back; GetRandomQuotes err = %v", err)
 	}
+}
+
+func TestImportQuotesKeepsMeta(t *testing.T) {
+	a := newTestAccessor(t)
+	g := newGuildID()
+	created := time.Date(2020, 3, 14, 12, 0, 0, 0, time.UTC)
+	q := Quote{ID: uuid.New(), GuildID: g, Quote: "q", AddedBy: "123", CreatedAt: &created, Author: "Ethan", SaidOn: "2020"}
+
+	if n, err := a.ImportQuotes([]Quote{q}); err != nil || n != 1 {
+		t.Fatalf("import: got %d, %v", n, err)
+	}
+	got, err := a.GetQuote(g, q.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AddedBy != "123" || got.Author != "Ethan" || got.SaidOn != "2020" || got.CreatedAt == nil || !got.CreatedAt.Equal(created) {
+		t.Errorf("GetQuote after import: %+v", got)
+	}
+
+	all, err := a.AllQuotes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, aq := range all {
+		if aq.ID == q.ID {
+			if aq.AddedBy != "123" || aq.Author != "Ethan" || aq.SaidOn != "2020" || aq.CreatedAt == nil || !aq.CreatedAt.Equal(created) {
+				t.Errorf("AllQuotes: %+v", aq)
+			}
+			return
+		}
+	}
+	t.Error("imported quote missing from AllQuotes")
 }
