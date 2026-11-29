@@ -1,9 +1,12 @@
 package commands
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Coop25/quotebot-go/accessors/postgres"
+	"github.com/google/uuid"
 )
 
 func TestParseSaidOn(t *testing.T) {
@@ -55,5 +58,21 @@ func TestQuoteText(t *testing.T) {
 	}
 	if got := quoteText(postgres.Quote{Quote: "hi", Author: "Ethan"}); got != "hi\n-- Ethan" {
 		t.Errorf("with author: got %q", got)
+	}
+}
+
+func TestNewQuoteMessageFitsDiscordLimit(t *testing.T) {
+	q := postgres.Quote{
+		ID:     uuid.New(),
+		Quote:  strings.Repeat("a", MaxQuoteLength),
+		Author: strings.Repeat("b", maxAuthorLength),
+		SaidOn: "2020-09-30",
+	}
+	got := newQuoteMessage(q)
+	if n := utf8.RuneCountInString(got); n > maxMessageLength {
+		t.Errorf("message length %d exceeds %d", n, maxMessageLength)
+	}
+	if !strings.HasPrefix(got, "> __**Quote ID:**__ "+q.ID.String()) {
+		t.Errorf("missing quote ID header: %q", got[:80])
 	}
 }

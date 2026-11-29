@@ -54,7 +54,7 @@ func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg po
 	}
 	slog.Info("Added quote", slog.Any("quote", message.Quote))
 
-	content := "> __**Quote ID:**__ " + message.ID.String() + "\n\n" + quoteText(message)
+	content := newQuoteMessage(message)
 
 	if newQuoteWebhook != nil {
 		_, err = newQuoteWebhook.CreateMessage(discord.WebhookMessageCreate{
@@ -73,7 +73,7 @@ func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg po
 	}
 
 	err = event.CreateMessage(discord.NewMessageCreateBuilder().
-		SetContent(truncate(content, maxMessageLength)).
+		SetContent(content).
 		SetAllowedMentions(noMentions).
 		Build(),
 	)

@@ -75,3 +75,10 @@ func quoteText(q postgres.Quote) string {
 	}
 	return q.Quote
 }
+
+// newQuoteMessage is the message posted when a quote is added or edited: the
+// quote ID header, the quote and its attribution line, cut to fit Discord's
+// message limit.
+func newQuoteMessage(q postgres.Quote) string {
+	return truncate("> __**Quote ID:**__ "+q.ID.String()+"\n\n"+quoteText(q), maxMessageLength)
+}

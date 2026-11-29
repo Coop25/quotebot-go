@@ -103,7 +103,7 @@ func HandleEditQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg p
 	}
 
 	err = event.CreateMessage(discord.NewMessageCreateBuilder().
-		SetContent(truncate("> __**Quote ID:**__ "+updated.ID.String()+"\n\n"+quoteText(updated), maxMessageLength)).
+		SetContent(newQuoteMessage(updated)).
 		SetEphemeral(true).
 		SetAllowedMentions(noMentions).
 		Build(),
