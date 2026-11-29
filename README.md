@@ -3,8 +3,21 @@
 QuoteBot is a Discord bot that allows users to add and retrieve quotes. It is built using Go and the Disgo library.
 
 ## Features
-- Add quotes via a modal interaction
+- Add quotes via a modal interaction, optionally with who said it and when
+  (`2020`, `2020-03` or `2020-03-14`). Quotes then show a `-- Ethan, March 2020` line.
 - Retrieve and display quotes
+- Edit (`/edit-quote id:`) and delete (`/delete-quote id:`) quotes. Get a
+  quote's ID with `/quote show-id:true`.
+
+The bot also records who added each quote and when (not shown). Quotes added
+before this existed don't have that information.
+
+### Who can edit and delete quotes
+
+`/edit-quote` and `/delete-quote` are admin-only by default. To let another
+role use them, go to **Server Settings → Integrations → Quote Bot**, pick the
+command and add the role. Deleting is permanent, so run `/export` first if you
+want a backup.
 
 ## Prerequisites
 - Docker
@@ -78,6 +91,8 @@ You can turn the switch on at any time and run `/export` to take a backup.
   - [x] **Display UUID**: add ability to show id for the quote.
 - [x] **Database Integration**: Set up and integrate a database to store quotes.
 - [x] **Error Handling**: Improve error handling and logging throughout the application.
+- [x] **Edit Quote Command**: Edit a quote's text, who said it and when.
+- [x] **Delete Quote Command**: Delete a quote after confirming.
 - [ ] **Retrieve Quote Command**: Implement the command to retrieve and display quotes based off of id.
 - [ ] **Multi Quote Command**: Implement the command to retrieve and display multiple quotes.
 - [ ] **Unit Tests**: Write unit tests for the commands and database interactions.

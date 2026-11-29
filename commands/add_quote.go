@@ -2,6 +2,7 @@ package commands
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/Coop25/quotebot-go/accessors/postgres"
 	"github.com/disgoorg/disgo/discord"
@@ -17,25 +18,7 @@ var AddQuoteCommandCreate = discord.SlashCommandCreate{
 var AddQuoteModalName = AddQuoteCommandCreate.Name + "-modal"
 
 func SendAddQuote(event *events.ApplicationCommandInteractionCreate, pg postgres.PostgresAccessor) error {
-	modal := discord.NewModalCreateBuilder().
-		SetCustomID(AddQuoteModalName).
-		SetTitle("Add a Quote").
-		AddActionRow(
-			discord.NewTextInput("quote", discord.TextInputStyleParagraph, "Quote").
-				WithRequired(true).
-				WithMaxLength(MaxQuoteLength).
-				WithPlaceholder("Type your quote here..."),
-		).
-		Build()
-
-	err := event.Client().Rest().CreateInteractionResponse(event.ID(), event.Token(), discord.InteractionResponse{
-		Type: discord.InteractionResponseTypeModal,
-		Data: discord.ModalCreate{
-			CustomID:   modal.CustomID,
-			Title:      modal.Title,
-			Components: modal.Components,
-		},
-	})
+	err := event.Modal(quoteModal(AddQuoteModalName, "Add a Quote", postgres.Quote{}))
 	if err != nil {
 		slog.Error("error on creating modal", slog.Any("err", err))
 	}
@@ -45,16 +28,25 @@ func SendAddQuote(event *events.ApplicationCommandInteractionCreate, pg postgres
 // HandleAddQuoteModalSubmit saves a submitted quote. newQuoteWebhook may be nil
 // when no webhook is configured.
 func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg postgres.PostgresAccessor, newQuoteWebhook webhook.Client) {
-	quote := event.Data.Text("quote")
+	quote := event.Data.Text(quoteInputID)
 
 	if quote == "" {
 		slog.Error("error on retrieving quote component")
 		replyError(event, "Your quote was empty, so nothing was saved.")
 		return
 	}
+	saidOn, ok := parseSaidOn(event.Data.Text(saidOnInputID))
+	if !ok {
+		replyError(event, saidOnFormatHelp+" Your quote was not saved.")
+		return
+	}
 	guildID := event.GuildID().String()
 
-	message, err := pg.AddQuote(quote, guildID)
+	message, err := pg.AddQuote(quote, guildID, postgres.QuoteMeta{
+		AddedBy: event.User().ID.String(),
+		Author:  strings.TrimSpace(event.Data.Text(authorInputID)),
+		SaidOn:  saidOn,
+	})
 	if err != nil {
 		slog.Error("error on adding quote", slog.Any("err", err))
 		replyError(event, "Something went wrong while saving your quote. Please try again later.")
@@ -62,9 +54,11 @@ func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg po
 	}
 	slog.Info("Added quote", slog.Any("quote", message.Quote))
 
+	content := newQuoteMessage(message)
+
 	if newQuoteWebhook != nil {
 		_, err = newQuoteWebhook.CreateMessage(discord.WebhookMessageCreate{
-			Content:         "> __**Quote ID:**__ " + message.ID.String() + "\n\n" + message.Quote,
+			Content:         content,
 			AllowedMentions: noMentions,
 		})
 		if err != nil {
@@ -79,7 +73,7 @@ func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg po
 	}
 
 	err = event.CreateMessage(discord.NewMessageCreateBuilder().
-		SetContent("> __**Quote ID:**__ " + message.ID.String() + "\n\n" + message.Quote).
+		SetContent(content).
 		SetAllowedMentions(noMentions).
 		Build(),
 	)

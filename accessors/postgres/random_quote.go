@@ -10,23 +10,20 @@ import (
 var ErrNoQuotes = errors.New("no quotes found")
 
 func (a *postgresAccessor) GetRandomQuote(guildID string) (Quote, error) {
-	row := a.db.QueryRow("SELECT id, quote FROM quotes WHERE guild_id = $1 ORDER BY RANDOM() LIMIT 1", guildID)
-	var quote Quote
-	err := row.Scan(&quote.ID, &quote.Quote)
+	row := a.db.QueryRow("SELECT "+quoteColumns+" FROM quotes WHERE guild_id = $1 ORDER BY RANDOM() LIMIT 1", guildID)
+	quote, err := scanQuote(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Quote{}, ErrNoQuotes
 	}
 	if err != nil {
 		return Quote{}, err
 	}
-
-	quote.GuildID = guildID
 	return quote, nil
 }
 
 // GetRandomQuotes returns up to limit distinct random quotes for a guild.
 func (a *postgresAccessor) GetRandomQuotes(guildID string, limit int) ([]Quote, error) {
-	rows, err := a.db.Query("SELECT id, quote FROM quotes WHERE guild_id = $1 ORDER BY RANDOM() LIMIT $2", guildID, limit)
+	rows, err := a.db.Query("SELECT "+quoteColumns+" FROM quotes WHERE guild_id = $1 ORDER BY RANDOM() LIMIT $2", guildID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("querying random quotes: %w", err)
 	}
@@ -34,8 +31,8 @@ func (a *postgresAccessor) GetRandomQuotes(guildID string, limit int) ([]Quote, 
 
 	var quotes []Quote
 	for rows.Next() {
-		quote := Quote{GuildID: guildID}
-		if err := rows.Scan(&quote.ID, &quote.Quote); err != nil {
+		quote, err := scanQuote(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scanning random quote: %w", err)
 		}
 		quotes = append(quotes, quote)

@@ -38,6 +38,30 @@ func TestBuildCommandsTransferSwitch(t *testing.T) {
 	}
 }
 
+func TestBuildCommandsEditDelete(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		handlers, creates := buildCommands(config.Config{EnableTransferCommands: enabled})
+		for _, name := range []string{"edit-quote", "delete-quote"} {
+			_, inMap := handlers[name]
+			inList := false
+			for _, c := range creates {
+				if c.CommandName() == name {
+					inList = true
+				}
+			}
+			if !inMap || !inList {
+				t.Errorf("transfer=%v: %q not registered (handler=%v, command=%v)", enabled, name, inMap, inList)
+			}
+			if !contains(nonCooldownCommands, name) {
+				t.Errorf("%q should be exempt from cooldown", name)
+			}
+			if !contains(anyChannelCommands, name) {
+				t.Errorf("%q should work in any channel", name)
+			}
+		}
+	}
+}
+
 func TestCheckCooldown(t *testing.T) {
 	key := "user1quote"
 	t.Cleanup(func() { delete(commandCooldowns, key) })
