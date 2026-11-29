@@ -54,7 +54,7 @@ func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg po
 	}
 	guildID := event.GuildID().String()
 
-	message, err := pg.AddQuote(quote, guildID)
+	message, err := pg.AddQuote(quote, guildID, postgres.QuoteMeta{AddedBy: event.User().ID.String()})
 	if err != nil {
 		slog.Error("error on adding quote", slog.Any("err", err))
 		replyError(event, "Something went wrong while saving your quote. Please try again later.")

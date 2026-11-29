@@ -61,7 +61,7 @@ func TestAddAndGetQuotes(t *testing.T) {
 
 	added := map[uuid.UUID]string{}
 	for _, text := range []string{"first quote", "second quote", "third quote"} {
-		q, err := a.AddQuote(text, guildID)
+		q, err := a.AddQuote(text, guildID, QuoteMeta{})
 		if err != nil {
 			t.Fatalf("AddQuote: %v", err)
 		}
@@ -70,7 +70,7 @@ func TestAddAndGetQuotes(t *testing.T) {
 		}
 		added[q.ID] = text
 	}
-	if _, err := a.AddQuote("other guild's quote", otherGuildID); err != nil {
+	if _, err := a.AddQuote("other guild's quote", otherGuildID, QuoteMeta{}); err != nil {
 		t.Fatalf("AddQuote: %v", err)
 	}
 

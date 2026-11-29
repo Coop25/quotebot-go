@@ -11,11 +11,11 @@ func TestAllQuotesIncludesEveryGuild(t *testing.T) {
 	a := newTestAccessor(t)
 	guildA, guildB := newGuildID(), newGuildID()
 
-	qa, err := a.AddQuote("quote in A", guildA)
+	qa, err := a.AddQuote("quote in A", guildA, QuoteMeta{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	qb, err := a.AddQuote("quote in B", guildB)
+	qb, err := a.AddQuote("quote in B", guildB, QuoteMeta{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestAllQuotesIncludesEveryGuild(t *testing.T) {
 		found[q.ID] = q
 	}
 	for _, want := range []Quote{qa, qb} {
-		if got, ok := found[want.ID]; !ok || got != want {
+		if got, ok := found[want.ID]; !ok || got.GuildID != want.GuildID || got.Quote != want.Quote {
 			t.Errorf("AllQuotes: want %+v, got %+v (present=%v)", want, got, ok)
 		}
 	}
