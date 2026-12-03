@@ -13,7 +13,8 @@ const (
 	saidOnInputID = "said-on"
 
 	maxAuthorLength = 100
-	maxSaidOnLength = 10
+	// maxSaidOnLength fits the longest accepted date, "September 30, 2020".
+	maxSaidOnLength = 20
 	// maxTextInputLength is Discord's limit for a text input.
 	maxTextInputLength = 4000
 )
@@ -21,6 +22,7 @@ const (
 // quoteModal builds the add/edit modal with the quote, author and said-on
 // inputs, pre-filled from q.
 func quoteModal(customID, title string, q postgres.Quote) discord.ModalCreate {
+	saidOn := saidOnInputValue(q.SaidOn)
 	return discord.NewModalCreateBuilder().
 		SetCustomID(customID).
 		SetTitle(title).
@@ -38,9 +40,9 @@ func quoteModal(customID, title string, q postgres.Quote) discord.ModalCreate {
 		AddActionRow(withValue(
 			discord.NewTextInput(saidOnInputID, discord.TextInputStyleShort, "When was it said").
 				WithRequired(false).
-				WithMaxLength(inputMaxLength(maxSaidOnLength, q.SaidOn)).
-				WithPlaceholder("2020, 2020-03 or 2020-03-14"),
-			q.SaidOn)).
+				WithMaxLength(inputMaxLength(maxSaidOnLength, saidOn)).
+				WithPlaceholder("2020, 3/2020 or 3/14/2020"),
+			saidOn)).
 		Build()
 }
 

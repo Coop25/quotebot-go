@@ -27,7 +27,7 @@ func modalInputs(t *testing.T, m discord.ModalCreate) []discord.TextInputCompone
 }
 
 func TestQuoteModalInputs(t *testing.T) {
-	m := quoteModal("x", "T", postgres.Quote{Quote: "hi", Author: "Ethan", SaidOn: "2020"})
+	m := quoteModal("x", "T", postgres.Quote{Quote: "hi", Author: "Ethan", SaidOn: "2020-03-14"})
 	if m.CustomID != "x" || m.Title != "T" {
 		t.Errorf("custom ID/title: got %q/%q", m.CustomID, m.Title)
 	}
@@ -43,8 +43,8 @@ func TestQuoteModalInputs(t *testing.T) {
 	if author.CustomID != authorInputID || author.Style != discord.TextInputStyleShort || author.Required || author.Value != "Ethan" || author.MaxLength != 100 || author.Label != "Who said it" {
 		t.Errorf("author input: %+v", author)
 	}
-	if saidOn.CustomID != saidOnInputID || saidOn.Style != discord.TextInputStyleShort || saidOn.Required || saidOn.Value != "2020" || saidOn.MaxLength != 10 ||
-		saidOn.Label != "When was it said" || saidOn.Placeholder != "2020, 2020-03 or 2020-03-14" {
+	if saidOn.CustomID != saidOnInputID || saidOn.Style != discord.TextInputStyleShort || saidOn.Required || saidOn.Value != "3/14/2020" || saidOn.MaxLength != maxSaidOnLength ||
+		saidOn.Label != "When was it said" || saidOn.Placeholder != "2020, 3/2020 or 3/14/2020" {
 		t.Errorf("said-on input: %+v", saidOn)
 	}
 }
@@ -61,7 +61,7 @@ func TestQuoteModalLongMetadata(t *testing.T) {
 	// Imported quotes can hold values longer than the inputs normally allow;
 	// Discord rejects a modal whose pre-filled value exceeds max length.
 	author := strings.Repeat("b", 150)
-	saidOn := "sometime in 2020"
+	saidOn := "sometime in the summer of 2020"
 	inputs := modalInputs(t, quoteModal("x", "T", postgres.Quote{Quote: "q", Author: author, SaidOn: saidOn}))
 	if inputs[1].MaxLength != 150 || inputs[1].Value != author {
 		t.Errorf("author input: max %d, value %q", inputs[1].MaxLength, inputs[1].Value)

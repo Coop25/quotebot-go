@@ -4,7 +4,8 @@ QuoteBot is a Discord bot that allows users to add and retrieve quotes. It is bu
 
 ## Features
 - Add quotes via a modal interaction, optionally with who said it and when
-  (`2020`, `2020-03` or `2020-03-14`). Quotes then show a `-- Ethan, March 2020` line.
+  (`2020`, `3/2020` or `3/14/2020`; `March 14, 2020` works too). Quotes then show a
+  `-- Ethan, March 2020` line.
 - Retrieve and display quotes
 - Edit (`/edit-quote id:`) and delete (`/delete-quote id:`) quotes. Get a
   quote's ID with `/quote show-id:true`.
