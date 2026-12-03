@@ -28,28 +28,28 @@ func SendAddQuote(event *events.ApplicationCommandInteractionCreate, pg postgres
 // HandleAddQuoteModalSubmit saves a submitted quote. newQuoteWebhook may be nil
 // when no webhook is configured.
 func HandleAddQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg postgres.PostgresAccessor, newQuoteWebhook webhook.Client) {
-	quote := event.Data.Text(quoteInputID)
+	in := modalQuoteInput(event.Data)
 
-	if quote == "" {
+	if in.Quote == "" {
 		slog.Error("error on retrieving quote component")
-		replyError(event, "Your quote was empty, so nothing was saved.")
+		replyQuoteError(event, "Your quote was empty, so nothing was saved.", in)
 		return
 	}
-	saidOn, ok := parseSaidOn(event.Data.Text(saidOnInputID))
+	saidOn, ok := parseSaidOn(in.SaidOn)
 	if !ok {
-		replyError(event, saidOnFormatHelp+" Your quote was not saved.")
+		replyQuoteError(event, saidOnFormatHelp+" Your quote was not saved.", in)
 		return
 	}
 	guildID := event.GuildID().String()
 
-	message, err := pg.AddQuote(quote, guildID, postgres.QuoteMeta{
+	message, err := pg.AddQuote(in.Quote, guildID, postgres.QuoteMeta{
 		AddedBy: event.User().ID.String(),
-		Author:  strings.TrimSpace(event.Data.Text(authorInputID)),
+		Author:  strings.TrimSpace(in.Author),
 		SaidOn:  saidOn,
 	})
 	if err != nil {
 		slog.Error("error on adding quote", slog.Any("err", err))
-		replyError(event, "Something went wrong while saving your quote. Please try again later.")
+		replyQuoteError(event, "Something went wrong while saving your quote. Please try again later.", in)
 		return
 	}
 	slog.Info("Added quote", slog.Any("quote", message.Quote))

@@ -16,22 +16,65 @@ func TestParseSaidOn(t *testing.T) {
 		wantOK bool
 	}{
 		{"2020", "2020", true},
-		{" 2020-03 ", "2020-03", true},
+		{" 3/2020 ", "2020-03", true},
+		{"03/2020", "2020-03", true},
+		{"3-2020", "2020-03", true},
+		{"3/14/2020", "2020-03-14", true},
+		{"03/04/2020", "2020-03-04", true},
+		{"12-3-2026", "2026-12-03", true},
+		{"2/29/2020", "2020-02-29", true},
+		{"March 2020", "2020-03", true},
+		{"mar 2020", "2020-03", true},
+		{"March 14, 2020", "2020-03-14", true},
+		{"Mar 14 2020", "2020-03-14", true},
+		{"march  14,  2020", "2020-03-14", true},
+		// Year-first can't be misread, so it still works.
+		{"2020-03", "2020-03", true},
 		{"2020-03-14", "2020-03-14", true},
 		{"", "", true},
 		{"   ", "", true},
+		{"13/2020", "", false},
+		{"14/3/2020", "", false},
+		{"2/30/2020", "", false},
+		{"2/29/2021", "", false},
+		{"3/14/20", "", false},
+		{"3/14", "", false},
+		{"Smarch 2020", "", false},
+		{"20", "", false},
 		{"2020-3", "", false},
 		{"2020-13", "", false},
-		{"2021-02-29", "", false},
-		{"March 2020", "", false},
-		{"20", "", false},
 		{"2020-03-14T00:00", "", false},
-		{"2020-3-4", "", false},
 	}
 	for _, tt := range tests {
 		got, ok := parseSaidOn(tt.in)
 		if got != tt.want || ok != tt.wantOK {
 			t.Errorf("parseSaidOn(%q) = (%q, %v), want (%q, %v)", tt.in, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}
+
+func TestSaidOnInputValue(t *testing.T) {
+	tests := []struct{ stored, want string }{
+		{"2020", "2020"},
+		{"2020-03", "3/2020"},
+		{"2020-03-14", "3/14/2020"},
+		{"2026-12-03", "12/3/2026"},
+		{"sometime in 2020", "sometime in 2020"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := saidOnInputValue(tt.stored); got != tt.want {
+			t.Errorf("saidOnInputValue(%q) = %q, want %q", tt.stored, got, tt.want)
+		}
+	}
+}
+
+func TestSaidOnInputValueRoundTrips(t *testing.T) {
+	// Saving the edit modal without touching the date must keep it as is.
+	for _, stored := range []string{"2020", "2020-03", "2020-03-14", "2026-12-03"} {
+		in := saidOnInputValue(stored)
+		if got, ok := parseSaidOn(in); !ok || got != stored {
+			t.Errorf("parseSaidOn(%q) = (%q, %v), want (%q, true)", in, got, ok, stored)
 		}
 	}
 }

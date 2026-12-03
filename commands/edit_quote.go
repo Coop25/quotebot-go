@@ -72,33 +72,33 @@ func SendEditQuote(event *events.ApplicationCommandInteractionCreate, pg postgre
 // HandleEditQuoteModalSubmit saves an edited quote. The webhook is unused; the
 // parameter matches the other modal handlers.
 func HandleEditQuoteModalSubmit(event *events.ModalSubmitInteractionCreate, pg postgres.PostgresAccessor, _ webhook.Client) {
+	in := modalQuoteInput(event.Data)
 	_, arg := SplitCustomID(event.Data.CustomID)
 	id, err := uuid.Parse(arg)
 	if err != nil {
 		slog.Error("edit modal with invalid quote id", slog.String("custom_id", event.Data.CustomID))
-		replyError(event, "Something went wrong while saving the quote. Please try again later.")
+		replyQuoteError(event, "Something went wrong while saving the quote. Please try again later.", in)
 		return
 	}
 
-	text := event.Data.Text(quoteInputID)
-	if text == "" {
-		replyError(event, "Your quote was empty, so nothing was changed.")
+	if in.Quote == "" {
+		replyQuoteError(event, "Your quote was empty, so nothing was changed.", in)
 		return
 	}
-	saidOn, ok := parseSaidOn(event.Data.Text(saidOnInputID))
+	saidOn, ok := parseSaidOn(in.SaidOn)
 	if !ok {
-		replyError(event, saidOnFormatHelp+" Nothing was changed.")
+		replyQuoteError(event, saidOnFormatHelp+" Nothing was changed.", in)
 		return
 	}
 
-	updated, err := pg.UpdateQuote(event.GuildID().String(), id, text, strings.TrimSpace(event.Data.Text(authorInputID)), saidOn)
+	updated, err := pg.UpdateQuote(event.GuildID().String(), id, in.Quote, strings.TrimSpace(in.Author), saidOn)
 	if errors.Is(err, postgres.ErrQuoteNotFound) {
-		replyError(event, "That quote no longer exists.")
+		replyQuoteError(event, "That quote no longer exists.", in)
 		return
 	}
 	if err != nil {
 		slog.Error("error on updating quote", slog.Any("err", err))
-		replyError(event, "Something went wrong while saving the quote. Please try again later.")
+		replyQuoteError(event, "Something went wrong while saving the quote. Please try again later.", in)
 		return
 	}
 
